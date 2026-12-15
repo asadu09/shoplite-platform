@@ -1,4 +1,5 @@
-name: ShopLite CI
+
+name: ShopLite CI/CD
 
 on:
   push:
@@ -12,30 +13,64 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
-  build:
-    name: Build Docker Images
+  build-and-push:
+    name: Build and Push Docker Images
     runs-on: ubuntu-latest
+
+    # Only push images when code is pushed, not on pull requests.
+    if: github.event_name == 'push'
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build Catalog Image
-        run: docker build -t shoplite-catalog:ci ./catalog-service
+      - name: Build and Push Catalog
+        uses: docker/build-push-action@v6
+        with:
+          context: ./catalog-service
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/catalog:${{ github.sha }}
 
-      - name: Build Inventory Image
-        run: docker build -t shoplite-inventory:ci ./inventory-service
+      - name: Build and Push Inventory
+        uses: docker/build-push-action@v6
+        with:
+          context: ./inventory-service
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/inventory:${{ github.sha }}
 
-      - name: Build Orders Image
-        run: docker build -t shoplite-orders:ci ./order-service
+      - name: Build and Push Orders
+        uses: docker/build-push-action@v6
+        with:
+          context: ./order-service
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/orders:${{ github.sha }}
 
-      - name: Build Frontend Image
-        run: docker build -t shoplite-frontend:ci ./frontend
+      - name: Build and Push Frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/frontend:${{ github.sha }}
 
-      - name: Build Proxy Image
-        run: docker build -t shoplite-proxy:ci ./proxy
+      - name: Build and Push Proxy
+        uses: docker/build-push-action@v6
+        with:
+          context: ./proxy
+          push: true
+          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/proxy:${{ github.sha }}
