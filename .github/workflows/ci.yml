@@ -15,62 +15,74 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  ECR_REGISTRY: 577638365071.dkr.ecr.ap-south-1.amazonaws.com
+
 jobs:
   build-and-push:
     name: Build and Push Docker Images
     runs-on: ubuntu-latest
 
-    # Only push images when code is pushed, not on pull requests.
-    if: github.event_name == 'push'
-
     steps:
+      # Step 1: Checkout source code
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # Step 2: Configure AWS credentials through OIDC
       - name: Configure AWS Credentials
+        if: github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      # Step 3: Login to Amazon ECR
       - name: Login to Amazon ECR
+        if: github.event_name == 'push'
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      # Step 4: Set up Docker Buildx
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Step 5: Build and Push Catalog
       - name: Build and Push Catalog
         uses: docker/build-push-action@v6
         with:
           context: ./catalog-service
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/catalog:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ env.ECR_REGISTRY }}/shoplite/catalog:${{ github.sha }}
 
+      # Step 6: Build and Push Inventory
       - name: Build and Push Inventory
         uses: docker/build-push-action@v6
         with:
           context: ./inventory-service
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/inventory:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ env.ECR_REGISTRY }}/shoplite/inventory:${{ github.sha }}
 
+      # Step 7: Build and Push Orders
       - name: Build and Push Orders
         uses: docker/build-push-action@v6
         with:
           context: ./order-service
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/orders:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ env.ECR_REGISTRY }}/shoplite/orders:${{ github.sha }}
 
+      # Step 8: Build and Push Frontend
       - name: Build and Push Frontend
         uses: docker/build-push-action@v6
         with:
           context: ./frontend
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/frontend:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ env.ECR_REGISTRY }}/shoplite/frontend:${{ github.sha }}
 
+      # Step 9: Build and Push Proxy
       - name: Build and Push Proxy
         uses: docker/build-push-action@v6
         with:
           context: ./proxy
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/shoplite/proxy:${{ github.sha }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ env.ECR_REGISTRY }}/shoplite/proxy:${{ github.sha }}
